@@ -395,3 +395,54 @@ h1{margin:clamp(.8rem,3vh,3.5rem) 0}
 @media (orientation:portrait) and (max-width:480px){
   .hud{padding-bottom:75px}
 }
+
+/* ===== Feinschliff: Eingabefelder, Ziffern, Abstände ===== */
+/* Eingabefelder: gut lesbare Systemschrift statt Digital-Schrift */
+input.seg,input{
+  font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  line-height:1.2;
+  letter-spacing:.04em;
+  height:2.6rem;
+  padding:.2rem 0;
+}
+/* Große Zeitanzeige: eigene Zeilenhöhe, damit der Balken nicht in die Ziffern ragt */
+.time{line-height:1.25;padding:.05em 0;white-space:nowrap}
+.timer{gap:.9rem}
+.bar-wrap{flex:none;margin-top:.4rem}
+.clock,.label{line-height:1.4}
+.label{min-height:1.4em}
+.badge{line-height:1.5}
+
+@media (orientation:landscape) and (max-height:600px){
+  .hud{padding:.6rem 1.2rem 3.6rem;column-gap:1.6rem;align-items:center}
+  .timer{gap:.7rem;justify-content:center}
+  .time{font-size:clamp(2.6rem,min(10vw,24vh),6.2rem);line-height:1.25}
+  .bar-wrap{height:18px;margin-top:.5rem}
+  .clock,.label{font-size:.9rem}
+  .badges{font-size:.7rem}
+  .controls{gap:.7rem}
+  .panel{gap:.6rem}
+  input.seg,input{font-size:1.35rem;height:2.5rem}
+  .tab{font-size:.95rem;padding:.5rem .3rem}
+  label,.panel-title{font-size:.8rem}
+  .info{font-size:.75rem;min-height:1.4em}
+  button{font-size:1.1rem;padding:.5rem}
+}
+@media (orientation:landscape) and (max-height:380px){
+  .hud{padding-top:.3rem}
+  .panel{gap:.45rem}
+  .controls{gap:.5rem}
+  input.seg,input{height:2.2rem;font-size:1.2rem}
+  button{padding:.35rem}
+}
+@media (orientation:portrait) and (max-width:480px){
+  .hud{padding-left:1rem;padding-right:1rem}
+  .timer{gap:.8rem;padding:1rem 0}
+  .controls{gap:.9rem;margin:1.2rem auto}
+  .panel{gap:.8rem}
+  input.seg,input{height:2.8rem;font-size:1.5rem}
+  .tab{padding:.7rem .3rem}
+  button{padding:.7rem}
+}
