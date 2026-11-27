@@ -1,9 +1,11 @@
-const CACHE_NAME = "countdown-v2";
+const CACHE_NAME = "countdown-v4";
 
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./css/style.css",
+  "./js/app.js",
   "./assets/icon.ico",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
@@ -11,96 +13,79 @@ const ASSETS_TO_CACHE = [
   "./assets/Coundown Weiblich2.mp3"
 ];
 
-// Installation
+// Installation: jede Datei einzeln cachen – eine fehlende Datei bricht die Installation nicht ab
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(ASSETS_TO_CACHE.map((url) => cache.add(url).catch(() => {})))
+    )
   );
-
-  // Neue Version sofort zur Aktivierung vorbereiten
   self.skipWaiting();
 });
 
-// Aktivierung – alte Caches löschen
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames
-          .filter((cacheName) => cacheName !== CACHE_NAME)
-          .map((cacheName) => caches.delete(cacheName))
-      );
-    })
+    caches.keys().then((names) =>
+      Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)))
+    )
   );
-
-  // Neuer Service Worker übernimmt sofort
   self.clients.claim();
 });
 
-// Fetch
+// Audio-Anfragen mit Range-Header (iOS/Safari) aus dem Cache bedienen
+async function rangeResponse(request, cached) {
+  const buf = await cached.arrayBuffer();
+  const m = /bytes=(\d+)-(\d+)?/.exec(request.headers.get("range"));
+  const start = Number(m[1]);
+  const end = m[2] ? Number(m[2]) : buf.byteLength - 1;
+  return new Response(buf.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      "Content-Type": cached.headers.get("Content-Type") || "audio/mpeg",
+      "Content-Range": `bytes ${start}-${end}/${buf.byteLength}`,
+      "Content-Length": String(end - start + 1)
+    }
+  });
+}
+
 self.addEventListener("fetch", (event) => {
-  // Nur GET-Requests bearbeiten
-  if (event.request.method !== "GET") return;
-
   const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Navigation / index.html:
-  // Online immer zuerst die aktuelle Version laden.
-  if (request.mode === "navigate") {
+  // Seiten, CSS und JS: online zuerst (immer aktuell), offline aus dem Cache
+  const isCode = request.mode === "navigate" || /\.(css|js|html|json)$/.test(url.pathname);
+  if (isCode) {
     event.respondWith(
       fetch(request)
-        .then((networkResponse) => {
-          // Nur erfolgreiche Antworten speichern
-          if (networkResponse && networkResponse.status === 200) {
-            const responseToCache = networkResponse.clone();
-
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put("./index.html", responseToCache);
-            });
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(request.mode === "navigate" ? "./index.html" : request, copy));
           }
-
-          return networkResponse;
+          return res;
         })
-        .catch(() => {
-          // Offline → gespeicherte index.html verwenden
-          return caches.match("./index.html");
-        })
+        .catch(() =>
+          caches.match(request.mode === "navigate" ? "./index.html" : request, { ignoreSearch: true })
+        )
     );
-
     return;
   }
 
-  // Alle anderen Dateien: Cache-first
-  // Das gilt insbesondere für MP3, Schriftart und Icons.
+  // Medien, Schrift, Icons: Cache zuerst
   event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
+    caches.match(request, { ignoreSearch: true }).then((cached) => {
+      if (cached) {
+        return request.headers.get("range") ? rangeResponse(request, cached) : cached;
       }
-
-      return fetch(request)
-        .then((networkResponse) => {
-          // Nur erfolgreiche Antworten der eigenen Domain speichern
-          if (
-            networkResponse &&
-            networkResponse.status === 200 &&
-            request.url.startsWith(self.location.origin)
-          ) {
-            const responseToCache = networkResponse.clone();
-
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseToCache);
-            });
-          }
-
-          return networkResponse;
-        })
-        .catch(() => {
-          // Keine Netzwerkverbindung und kein Cache-Eintrag
-          return undefined;
-        });
+      return fetch(request).then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(request, copy));
+        }
+        return res;
+      });
     })
   );
 });
